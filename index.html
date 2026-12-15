@@ -3883,7 +3883,7 @@ function grpClick(){F.pm=F.pm===1?0:1;render()}
 function toggleMenu(f){const a=document.querySelector('aside'),o=f==null?!a.classList.contains('open'):f;a.classList.toggle('open',o);$('menuBtn').setAttribute('aria-expanded',o)}
 function go(p){toggleMenu(false);if(isLogi()&&!LOGI_PAGES.includes(p))return;if((p==='data'||p==='users')&&!admin())return;if(p==='vml'&&!canVml())return;page=p;if((p==='pmaster'||p==='nmt')&&!seeAll())return;if(p==='vml'||p==='approve'||p==='pmaster'||p==='nmt'||(p==='rdy'&&seeAll())||(p==='report'&&seeAll()&&!isLogi()))F.pm=1;render();scrollTo(0,0)}
 /* ---------- ซิงก์ข้อมูลข้ามเครื่องด้วย Supabase (REST + Auth ผ่าน fetch ไม่ใช้ไลบรารี) ---------- */
-const SB_URL='https://sqpmcyspgjuimlbldfgz.supabase.co',SB_KEY='sb_publishable_5xHmWvvjSP67Q_Y8seQZPA_HLAQ6MWU',SB_ON=!!(SB_URL&&SB_KEY)&&!/[?&]local=1/.test(location.search),SB_DOM='@chery-supplier.app';
+const SB_URL='https://sqpmcyspgjuimlbldfgz.supabase.co',SB_KEY='sb_publishable_5xHmWvvjSP67Q_Y8seQZPA_HLAQ6MWU',SB_ON=!!(SB_URL&&SB_KEY)&&!/[?&]local=1/.test(location.search),SB_DOM='@myvendors.app';
 let SBT=null,SBR=null,SBV=0,sbTimer=null,sbBusy=false,sbPend=false,sbPoll=null;
 const sbEmail=id=>String(id).toLowerCase()+SB_DOM;
 const todayStr=()=>{const n=new Date(),p=v=>String(v).padStart(2,'0');return n.getFullYear()+'-'+p(n.getMonth()+1)+'-'+p(n.getDate())};
