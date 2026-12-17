@@ -2979,7 +2979,7 @@ function mdAll(on){mtKeep(()=>{F.mmod=on?undefined:[];F.mopen=true});$('md-all')
 function mdSync(){const a=$('md-all');if(a){const n=shownModels().length;a.indeterminate=n>0&&n<fcModels().length}}
 
 /* ตัวกรองรุ่นแบบเดียวกันทุกหน้า: F.mm[หน้า] = รหัสรุ่นที่เลือก (ไม่กำหนด = ทุกรุ่น) */
-const MFP=['home','invoice','plan','report','approve','suppliers','vml'];
+const MFP=['home','confirm','invoice','plan','report','approve','suppliers','vml'];
 const mfSel=(k=page)=>{if(!MFP.includes(k))return null;const a=F.mm&&F.mm[k];return Array.isArray(a)?new Set(a):null};
 let _pm=null;
 const mfPM=()=>{if(!_pm){_pm=new Map();DB.pos.forEach(o=>{if(o.model){let t=_pm.get(o.part);if(!t)_pm.set(o.part,t=new Set());t.add(o.model)}})}return _pm};
@@ -3613,7 +3613,7 @@ alerts:['การแจ้งเตือน',()=>{
 
 confirm:['แผนจัดส่ง',()=>{
   /* แสดงเฉพาะแผนส่งที่ยังไม่ได้ยืนยัน (รวมรายการที่ขอเปลี่ยนแผนรออนุมัติ) ตามช่วงวันที่ที่เลือก (ค่าเริ่มต้น: ทุกวันที่มีแผน) */
-  const [cf,ct]=cfRange(),all=mySched().filter(x=>x.date>=cf&&x.date<=ct&&(!x.confirm||x.confirm.status==='change'));
+  const [cf,ct]=cfRange(),all=mySched().filter(x=>x.date>=cf&&x.date<=ct&&(!x.confirm||x.confirm.status==='change')&&mfPO(poOf(x.po)));
   const un=all.filter(x=>!x.confirm);
   return filters(`<label class="sub">จากวันที่ <input type="date" min="${HSTART}" max="${END}" value="${cf}" onchange="cfFrom(this.value)"></label><label class="sub">ถึงวันที่ <input type="date" min="${HSTART}" max="${END}" value="${ct}" onchange="cfTo(this.value)"></label>`+(!seeAll()&&un.length?`<button class="p" onclick="confirmAll()">✔ ยืนยันทั้งหมด (${un.length})</button>`:'')+genBtn())+noSched()+partSchedCard()+([...new Set(all.map(x=>x.date))].sort().map(d=>{const l=all.filter(x=>x.date===d).sort((a,b)=>a.time.localeCompare(b.time));return `<div class="card"><h2>${TH(d)} <span class="sub">${E(tr('รอยืนยัน '+l.length+' รายการ'))}</span></h2>${table(['เวลาส่ง','จุดรับ',...sh(),'หมายเลขชิ้นส่วน/ชื่อชิ้นส่วน','รุ่น','เลขที่ใบสั่งซื้อ','>จำนวน','สถานะ','หมายเหตุ','ดำเนินการ'],l.map(x=>{const p=PART(x.part),c=x.confirm;return `<tr>${td('<b>'+E(x.time)+' น.</b>')}${td(E(SUP(p.sup).dock))}${sc(p)}${pc(p)}${mCell(poOf(x.po))}${td(E(poN(x.po))+setTag(x))}${rn(x.qty)}${td(confBadge(x))}${td(c?.status==='change'?`ขอส่ง ${N(c.qty)} ชิ้น ${TH(c.date)} ${E(c.time)}<br>${E(c.note)}`:'-')}${td(isViewer()||isLogi()?'-':admin()?(c?.status==='change'?`<button class="sm t" onclick="decide('${x.id}',1)">อนุมัติ</button> <button class="sm" onclick="decide('${x.id}',0)">ปฏิเสธ</button>`:`<button class="sm" onclick="editSched('${x.id}')">แก้แผน</button>`):(c?.status==='confirmed'?'-':`<button class="sm t" onclick="confirmOne('${x.id}')">ยืนยัน</button> <button class="sm" onclick="changeReq('${x.id}')">ขอเปลี่ยน</button>${x.set?` <button class="sm" onclick="setEdit('${x.set}')">ทั้งชุด</button>`:''}`))}</tr>`}))}</div>`}).join('')||'<div class="card sub">ไม่มีแผนส่งที่รอยืนยันในช่วงนี้</div>')}],
 
