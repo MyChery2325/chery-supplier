@@ -2759,13 +2759,13 @@ const shadow=p=>!hasUse(p)&&DB.parts.some(o=>o!==p&&o.no===p.no&&hasUse(o));
 const sibs=p=>memo('sb'+p.id,()=>sibs0(p)),sibs0=p=>new Set(hasUse(p)?DB.parts.filter(o=>o===p||(o.no===p.no&&!hasUse(o))).map(o=>o.id):[p.id]);
 const stocked=p=>!!(p.stockSet||p.min||(DB.adj||[]).some(a=>a.part===p.id));
 const active=p=>!shadow(p)&&(hasUse(p)||stocked(p)||DB.sched.some(x=>x.part===p.id));
-/* สต็อค: เปิดต้นงวด + รับจริง - ใช้จริง (วันที่ปิดแล้ว) / วันที่ยังไม่ปิดใช้ตามแผน */
+/* สต็อค: เปิดต้นงวด + รับจริง - ใช้จริง (วันที่ปิดแล้ว) / วันที่ยังไม่ปิดใช้ตามแผน ; คิดทุกวันตามปฏิทิน (รวมวันหยุด) : สต็อคเมื่อวาน + แผนส่ง − แผนผลิต */
 function stockMap(p,to){return memo('sm'+p.id+'|'+to,()=>stockMap0(p,to))}
 function stockMap0(p,to){
   const ids=sibs(p),sc=schPart(ids),rec={},pl={};
   sc.forEach(x=>{x.deliv.forEach(d=>rec[d.date]=(rec[d.date]||0)+d.qty);if(x.date>=DB.today)pl[x.date]=(pl[x.date]||0)+left(x)});
   const AJ={};(DB.adj||[]).filter(a=>ids.has(a.part)).forEach(a=>AJ[a.date]=a.qty);let bal=0;const out={};
-  days(PSTART,to>END?END:to).forEach(d=>{
+  calDays(PSTART,Math.round((Date.parse(to>END?END:to)-Date.parse(PSTART))/864e5)+1).forEach(d=>{
     const closed=!!DB.closed[d],open=bal,r=(rec[d]||0),inc=closed?0:(pl[d]||0),use=req(p,d,closed?DB.actual:DB.plan);
     bal=open+r+inc-use;const sys=bal;let adj=0;if(AJ[d]!=null){adj=AJ[d]-bal;bal=AJ[d]}out[d]={open,rec:r,inc,use,adj,sys,close:bal,closed};
   });
@@ -3532,7 +3532,7 @@ function stockActual(p,to){return memo('sa'+p.id+'|'+to,()=>{
   const ids=sibs(p),sc=schPart(ids),rec={};
   sc.forEach(x=>x.deliv.forEach(d=>rec[d.date]=(rec[d.date]||0)+d.qty));
   const AJ={};(DB.adj||[]).filter(a=>ids.has(a.part)).forEach(a=>AJ[a.date]=a.qty);let bal=0,o={open:0,rec:0,use:0,adj:0,close:0};
-  days(PSTART,to>END?END:to).forEach(d=>{const open=bal,r=rec[d]||0,use=DB.closed[d]?req(p,d,DB.actual):0;bal=open+r-use;let adj=0;if(AJ[d]!=null){adj=AJ[d]-bal;bal=AJ[d]}o={open,rec:r,use,adj,close:bal}});
+  calDays(PSTART,Math.round((Date.parse(to>END?END:to)-Date.parse(PSTART))/864e5)+1).forEach(d=>{const open=bal,r=rec[d]||0,use=DB.closed[d]?req(p,d,DB.actual):0;bal=open+r-use;let adj=0;if(AJ[d]!=null){adj=AJ[d]-bal;bal=AJ[d]}o={open,rec:r,use,adj,close:bal}});
   return o})}
 function stockRealPage(){
   const D=F.rep&&F.rep<=DB.today?F.rep:DB.today;
