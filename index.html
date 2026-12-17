@@ -2759,13 +2759,13 @@ const shadow=p=>!hasUse(p)&&DB.parts.some(o=>o!==p&&o.no===p.no&&hasUse(o));
 const sibs=p=>memo('sb'+p.id,()=>sibs0(p)),sibs0=p=>new Set(hasUse(p)?DB.parts.filter(o=>o===p||(o.no===p.no&&!hasUse(o))).map(o=>o.id):[p.id]);
 const stocked=p=>!!(p.stockSet||p.min||(DB.adj||[]).some(a=>a.part===p.id));
 const active=p=>!shadow(p)&&(hasUse(p)||stocked(p)||DB.sched.some(x=>x.part===p.id));
-/* สต็อค: เปิดต้นงวด + รับจริง - ใช้จริง (วันที่ปิดแล้ว) / วันที่ยังไม่ปิดใช้ตามแผน ; คิดทุกวันตามปฏิทิน (รวมวันหยุด) : สต็อคเมื่อวาน + แผนส่ง − แผนผลิต */
+/* สต็อค: เปิดต้นงวด + รับจริง - ใช้จริง (วันที่ปิดแล้ว) / วันที่ยังไม่ปิดใช้ตามแผน ; คิดทุกวันตามปฏิทิน (รวมวันหยุด) เริ่มนับตั้งแต่ HSTART (1 ม.ค. 2025) เพื่อยกยอดคงเหลือจากการรับสินค้าปี 2025 มาปี 2026 : สต็อคเมื่อวาน + แผนส่ง − แผนผลิต */
 function stockMap(p,to){return memo('sm'+p.id+'|'+to,()=>stockMap0(p,to))}
 function stockMap0(p,to){
   const ids=sibs(p),sc=schPart(ids),rec={},pl={};
   sc.forEach(x=>{x.deliv.forEach(d=>rec[d.date]=(rec[d.date]||0)+d.qty);if(x.date>=DB.today)pl[x.date]=(pl[x.date]||0)+left(x)});
   const AJ={};(DB.adj||[]).filter(a=>ids.has(a.part)).forEach(a=>AJ[a.date]=a.qty);let bal=0;const out={};
-  calDays(PSTART,Math.round((Date.parse(to>END?END:to)-Date.parse(PSTART))/864e5)+1).forEach(d=>{
+  calDays(HSTART,Math.round((Date.parse(to>END?END:to)-Date.parse(HSTART))/864e5)+1).forEach(d=>{
     const closed=!!DB.closed[d],open=bal,r=(rec[d]||0),inc=closed?0:(pl[d]||0),use=req(p,d,closed?DB.actual:DB.plan);
     bal=open+r+inc-use;const sys=bal;let adj=0;if(AJ[d]!=null){adj=AJ[d]-bal;bal=AJ[d]}out[d]={open,rec:r,inc,use,adj,sys,close:bal,closed};
   });
@@ -3513,7 +3513,7 @@ function calPage(){const cal=DB.cal||{},ys=[...new Set([2026,2027,...Object.keys
   <div class="card"><h2>รายการวันหยุดประจำปี <span class="sub">${y}</span></h2>${table(['วันที่','ชื่อวันหยุด',...(ad?['']:[])],rows)}</div>`}
 /* ตาราง ความต้องการชิ้นส่วน เทียบ แผนจัดส่ง (ชิ้น) — แสดงในหน้า "แผนจัดส่ง" (ย้ายมาจากหน้า แผนการผลิต) */
 /* สต็อกคงเหลือรายวัน: วันหยุด (ไม่มีใน stockMap) ใช้ยอดวันทำงานล่าสุดก่อนหน้า + แผน/รับจริงที่ตรงกับวันหยุดนั้น */
-function runAt(sm,sch,d){if(sm[d])return sm[d].close;let w=d;while(w>PSTART&&!sm[w])w=addD(w,-1);let b=sm[w]?sm[w].close:0;for(let x=addD(w,1);x<=d;x=addD(x,1)){if(!sm[x])b+=sum(sch.filter(y=>y.date===x),y=>sum(y.deliv,v=>v.qty)+(x>=DB.today?left(y):0))}return b}
+function runAt(sm,sch,d){if(sm[d])return sm[d].close;let w=d;while(w>HSTART&&!sm[w])w=addD(w,-1);let b=sm[w]?sm[w].close:0;for(let x=addD(w,1);x<=d;x=addD(x,1)){if(!sm[x])b+=sum(sch.filter(y=>y.date===x),y=>sum(y.deliv,v=>v.qty)+(x>=DB.today?left(y):0))}return b}
 function partSchedCard(){
   const from=F.from||DB.today,parts=myParts().filter(active);
   const used=new Set(parts.flatMap(p=>Object.keys(p.use))),models0=seeAll()&&!scope()?DB.models:DB.models.filter(m=>used.has(m.id)),models=models0.filter(m=>!mfSel()||mfSel().has(m.id));
@@ -3532,7 +3532,7 @@ function stockActual(p,to){return memo('sa'+p.id+'|'+to,()=>{
   const ids=sibs(p),sc=schPart(ids),rec={};
   sc.forEach(x=>x.deliv.forEach(d=>rec[d.date]=(rec[d.date]||0)+d.qty));
   const AJ={};(DB.adj||[]).filter(a=>ids.has(a.part)).forEach(a=>AJ[a.date]=a.qty);let bal=0,o={open:0,rec:0,use:0,adj:0,close:0};
-  calDays(PSTART,Math.round((Date.parse(to>END?END:to)-Date.parse(PSTART))/864e5)+1).forEach(d=>{const open=bal,r=rec[d]||0,use=DB.closed[d]?req(p,d,DB.actual):0;bal=open+r-use;let adj=0;if(AJ[d]!=null){adj=AJ[d]-bal;bal=AJ[d]}o={open,rec:r,use,adj,close:bal}});
+  calDays(HSTART,Math.round((Date.parse(to>END?END:to)-Date.parse(HSTART))/864e5)+1).forEach(d=>{const open=bal,r=rec[d]||0,use=DB.closed[d]?req(p,d,DB.actual):0;bal=open+r-use;let adj=0;if(AJ[d]!=null){adj=AJ[d]-bal;bal=AJ[d]}o={open,rec:r,use,adj,close:bal}});
   return o})}
 function stockRealPage(){
   const D=F.rep&&F.rep<=DB.today?F.rep:DB.today;
