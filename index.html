@@ -2760,13 +2760,13 @@ const sibs=p=>memo('sb'+p.id,()=>sibs0(p)),sibs0=p=>new Set(hasUse(p)?DB.parts.f
 const stocked=p=>!!(p.stockSet||p.min||(DB.adj||[]).some(a=>a.part===p.id));
 const active=p=>!shadow(p)&&(hasUse(p)||stocked(p)||DB.sched.some(x=>x.part===p.id));
 /* สต็อค: เปิดต้นงวด + รับจริง - ใช้จริง (วันที่ปิดแล้ว) / วันที่ยังไม่ปิดใช้ตามแผน ; คิดทุกวันตามปฏิทิน (รวมวันหยุด) เริ่มนับตั้งแต่ HSTART (1 ม.ค. 2025) เพื่อยกยอดคงเหลือจากการรับสินค้าปี 2025 มาปี 2026 : สต็อคเมื่อวาน + แผนส่ง − แผนผลิต */
-function stockMap(p,to,np){return memo('sm'+p.id+'|'+to+(np?'|np':''),()=>stockMap0(p,to,np))}
+function stockMap(p,to,np){return memo('sm'+p.id+'|'+to+(np?'|'+np:''),()=>stockMap0(p,to,np))}
 function stockMap0(p,to,np){
   const ids=sibs(p),sc=schPart(ids),rec={},pl={};
-  sc.forEach(x=>{x.deliv.forEach(d=>rec[d.date]=(rec[d.date]||0)+d.qty);if(x.date>=DB.today)pl[x.date]=(pl[x.date]||0)+left(x)});
+  sc.forEach(x=>{x.deliv.forEach(d=>rec[d.date]=(rec[d.date]||0)+d.qty);if(x.date>=DB.today||np==='all')pl[x.date]=(pl[x.date]||0)+left(x)});
   const AJ={};(DB.adj||[]).filter(a=>ids.has(a.part)).forEach(a=>AJ[a.date]=a.qty);let bal=0;const out={};
   calDays(HSTART,Math.round((Date.parse(to>END?END:to)-Date.parse(HSTART))/864e5)+1).forEach(d=>{
-    const closed=!!DB.closed[d],open=bal,r=(rec[d]||0),inc=closed||np?0:(pl[d]||0),use=req(p,d,closed?DB.actual:DB.plan);
+    const closed=!!DB.closed[d],open=bal,r=(rec[d]||0),inc=closed||np==='np'?0:(pl[d]||0),use=req(p,d,closed?DB.actual:DB.plan);
     bal=open+r+inc-use;const sys=bal;let adj=0;if(AJ[d]!=null){adj=AJ[d]-bal;bal=AJ[d]}out[d]={open,rec:r,inc,use,adj,sys,close:bal,closed};
   });
   return out;
@@ -3520,13 +3520,13 @@ function calPage(){const cal=DB.cal||{},ys=[...new Set([2026,2027,...Object.keys
   <div class="card"><h2>รายการวันหยุดประจำปี <span class="sub">${y}</span></h2>${table(['วันที่','ชื่อวันหยุด',...(ad?['']:[])],rows)}</div>`}
 /* ตาราง ความต้องการชิ้นส่วน เทียบ แผนจัดส่ง (ชิ้น) — แสดงในหน้า "แผนจัดส่ง" (ย้ายมาจากหน้า แผนการผลิต) */
 /* สต็อกคงเหลือรายวัน: วันหยุด (ไม่มีใน stockMap) ใช้ยอดวันทำงานล่าสุดก่อนหน้า + แผน/รับจริงที่ตรงกับวันหยุดนั้น */
-function runAt(sm,sch,d,dr){if(sm[d])return sm[d].close;let w=d;while(w>HSTART&&!sm[w])w=addD(w,-1);let b=sm[w]?sm[w].close:0;for(let x=addD(w,1);x<=d;x=addD(x,1)){if(!sm[x])b+=sum(sch.filter(y=>y.date===x),y=>sum(y.deliv,v=>v.qty)+(dr&&x>=DB.today?left(y):0))}return b}
+function runAt(sm,sch,d,dr){if(sm[d])return sm[d].close;let w=d;while(w>HSTART&&!sm[w])w=addD(w,-1);let b=sm[w]?sm[w].close:0;for(let x=addD(w,1);x<=d;x=addD(x,1)){if(!sm[x])b+=sum(sch.filter(y=>y.date===x),y=>sum(y.deliv,v=>v.qty)+(dr?left(y):0))}return b}
 function partSchedCard(){
   const from=F.from||DB.today,parts=myParts().filter(active);
   const used=new Set(parts.flatMap(p=>Object.keys(p.use))),models0=seeAll()&&!scope()?DB.models:DB.models.filter(m=>used.has(m.id)),models=models0.filter(m=>!mfSel()||mfSel().has(m.id));
   const to=F.pt&&F.pt>=from?F.pt:[addD(from,6),END].sort()[0],CD=calDays(from,Math.round((Date.parse(to)-Date.parse(from))/864e5)+1);
   const pmod=x=>DB.pos.find(o=>o.part===x.part&&o.po===x.po)?.model||'',SAP=new Set(stockAlerts().map(x=>x.p.id));
-  const t=table([...sh(),'หมายเลขชิ้นส่วน/ชื่อชิ้นส่วน','รายการ',...CD.map(d=>'>'+TH(d))],parts.map(p=>{const ids=sibs(p),sch=schPart(ids),ml=Object.keys(p.use).filter(m=>models.some(x=>x.id===m)),mn=m=>findM(m)?.name||m,sm=stockMap(p,CD[CD.length-1],!F.draft);const q=CD.map(d=>{const l=sch.filter(x=>x.date===d),v={d,need:req(p,d),plan:sum(l,x=>x.qty),can:l.some(x=>left(x)>0),closed:schClosed(l),nm:{},pm:{},oth:0};ml.forEach(m=>{v.nm[m]=(DB.plan[d]?.[m]||0)*p.use[m];v.pm[m]=sum(l.filter(x=>pmod(x)===m),x=>x.qty)});v.oth=v.plan-sum(ml,m=>v.pm[m]);v.run=runAt(sm,sch,d,F.draft);return v});
+  const t=table([...sh(),'หมายเลขชิ้นส่วน/ชื่อชิ้นส่วน','รายการ',...CD.map(d=>'>'+TH(d))],parts.map(p=>{const ids=sibs(p),sch=schPart(ids),ml=Object.keys(p.use).filter(m=>models.some(x=>x.id===m)),mn=m=>findM(m)?.name||m,sm=stockMap(p,CD[CD.length-1],F.draft?'all':'np');const q=CD.map(d=>{const l=sch.filter(x=>x.date===d),v={d,need:req(p,d),plan:sum(l,x=>x.qty),can:l.some(x=>left(x)>0),closed:schClosed(l),nm:{},pm:{},oth:0};ml.forEach(m=>{v.nm[m]=(DB.plan[d]?.[m]||0)*p.use[m];v.pm[m]=sum(l.filter(x=>pmod(x)===m),x=>x.qty)});v.oth=v.plan-sum(ml,m=>v.pm[m]);v.run=runAt(sm,sch,d,F.draft);return v});
     const lb=(t,m)=>td(t+(m?`<br><span class="sub">${E(mn(m))}</span>`:''),'F'),L=[];
     L.push([td('ความต้องการผลิต','F'),v=>td(`<span class="${v.need>0?'qb':'qz'}">${N(v.need)}</span>`,'r')],[td('แผนจัดส่ง'+(canSched()&&sch.some(x=>left(x)>0)?` <button class="sm noprint" title="${E(tr('ยกเลิกแผนจัดส่งหลายวัน'))}" aria-label="${E(tr('ยกเลิกแผนจัดส่งหลายวัน'))}" onclick="cancelSchedRange('${p.id}')">${E(tr('ยกเลิก'))}</button>`:''),'F'),v=>canSched()&&!v.closed?td(`<span class="${v.plan>0?'qr':'qz'}">${N(v.plan)}</span> <button class="sm noprint" title="เพิ่มแผนจัดส่ง" aria-label="เพิ่มแผนจัดส่ง" onclick="addSchedCell('${p.id}','${v.d}')">＋</button>${v.can?` <button class="sm noprint" title="${E(tr('ยกเลิกแผนจัดส่งวันนี้'))}" aria-label="${E(tr('ยกเลิกแผนจัดส่งวันนี้'))}" onclick="cancelSchedCell('${p.id}','${v.d}')">✕</button>`:''}`,'r'):td(`<span class="${v.plan>0?'qr':'qz'}">${N(v.plan)}</span>`,'r')]);
     const saw=SAP.has(p.id),saW=[1,2,3].map(i=>addD(DB.today,i));
