@@ -2766,7 +2766,7 @@ function stockMap0(p,to,np){
   sc.forEach(x=>{x.deliv.forEach(d=>rec[d.date]=(rec[d.date]||0)+d.qty);if(x.date>=DB.today||np==='all')pl[x.date]=(pl[x.date]||0)+left(x)});
   const AJ={};(DB.adj||[]).filter(a=>ids.has(a.part)).forEach(a=>AJ[a.date]=a.qty);let bal=0;const out={};
   calDays(HSTART,Math.round((Date.parse(to>END?END:to)-Date.parse(HSTART))/864e5)+1).forEach(d=>{
-    const closed=!!DB.closed[d],open=bal,r=(rec[d]||0),inc=closed||np==='np'?0:(pl[d]||0),use=req(p,d,closed?DB.actual:DB.plan);
+    const closed=!!DB.closed[d],open=bal,r=(rec[d]||0),inc=np==='np'||(closed&&np!=='all')?0:(pl[d]||0),use=req(p,d,closed?DB.actual:DB.plan);
     bal=open+r+inc-use;const sys=bal;let adj=0;if(AJ[d]!=null){adj=AJ[d]-bal;bal=AJ[d]}out[d]={open,rec:r,inc,use,adj,sys,close:bal,closed};
   });
   return out;
