@@ -3896,9 +3896,12 @@ const poGaps=()=>seeAll()&&!isLogi()?memo('poGaps',()=>{
   const FM=DB.fcm&&DB.fcm.st?Object.keys(DB.fcm.st).sort():FCMONTHS,fq=(k,m)=>{const v=DB.fcm&&DB.fcm.q&&DB.fcm.q[k]&&DB.fcm.q[k][m];return typeof v==='number'?v:(+v||0)},
     poBy={};DB.pos.forEach(o=>{if(o.model&&o.month)(poBy[o.part]=poBy[o.part]||[]).push(o)});
   const fcCum={};DB.models.forEach(md=>{let c=0;fcCum[md.id]={};FM.forEach(m=>{c+=fq(md.id,m);fcCum[md.id][m]=c})});const fcAt=(k,m)=>{let r=0;for(const x of FM){if(x>m)break;r=fcCum[k][x]}return r};
-  const out=[];DB.parts.filter(active).forEach(p=>{const ids=sibs(p),pos=[...ids].flatMap(id=>poBy[id]||[]);DB.models.forEach(md=>{const u=p.use[md.id]||0;if(u<=0)return;const cars=fcAt(md.id,win[win.length-1]);if(cars<=0)return;
+  /* ตั้งการใช้งานชิ้นส่วน (DB.uw): นับ Forecast เฉพาะสัดส่วนวันทำงานของเดือนที่อยู่ในช่วงใช้งาน ของชิ้นส่วนนั้นในรุ่นนั้น */
+  const uwFr=(no,k,x)=>{if(!uwList(no).length)return 1;const a=x+'-01',b=addD(addD(a,32).slice(0,7)+'-01',-1),dd=days(a,b);return dd.length?dd.filter(d=>uwOkM(no,k,d)).length/dd.length:1};
+  const fcEff=(no,k,m)=>{if(!uwList(no).length)return fcAt(k,m);let r=0;for(const x of FM){if(x>m)break;r+=fq(k,x)*uwFr(no,k,x)}return r};
+  const out=[];DB.parts.filter(active).forEach(p=>{const ids=sibs(p),pos=[...ids].flatMap(id=>poBy[id]||[]);DB.models.forEach(md=>{const u=p.use[md.id]||0;if(u<=0)return;const cars=fcEff(p.no,md.id,win[win.length-1]);if(cars<=0)return;
     const po=pos.filter(o=>o.model===md.id);let first=null,max=0,at=null,cF=0,cP=0;
-    win.forEach(m=>{const f=fcAt(md.id,m)*u,q=sum(po.filter(o=>o.month<=m),o=>o.qty),gap=f-q;if(gap>0.5){if(!first)first=m;if(gap>max){max=gap;at=m;cF=f;cP=q}}});
+    win.forEach(m=>{const f=fcEff(p.no,md.id,m)*u,q=sum(po.filter(o=>o.month<=m),o=>o.qty),gap=f-q;if(gap>0.5){if(!first)first=m;if(gap>max){max=gap;at=m;cF=f;cP=q}}});
     if(first)out.push({sup:p.sup,p,group:p.group||'-',model:md.id,u,first,at,fc:Math.round(cF),po:cP,ea:Math.ceil(max),cars:Math.ceil(max/u)})})});
   return out.sort((a,b)=>b.ea-a.ea)},'poGaps'+me):[];
 function poGapExport(){if(!seeAll())return;dl('PO_Shortfall_vs_Forecast-'+DB.today+'.csv',csv([['Supplier','Part No','Part Name','Material Group','Model','Qty per car','Cumulative Forecast (EA)','Cumulative PO (EA)','Order more (EA)','Order more (cars equiv.)','Month from'],...poGaps().map(r=>[SUP(r.sup)?.name||r.sup,r.p.no,r.p.name,r.group,findM(r.model)?.name||r.model,r.u,r.fc,r.po,r.ea,r.cars,r.first])]),'text/csv')}
