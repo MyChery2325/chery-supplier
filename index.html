@@ -2607,7 +2607,7 @@ function applyPoNo(db){
   const map=new Map();
   db.pos.forEach(o=>{const n=PORENAME[o.po];if(!n||db.pos.some(p=>p.no===n+'-'+o.item))return;map.set(o.no,n+'-'+o.item);o.po=n;o.no=n+'-'+o.item});
   db.sched.forEach(x=>{const n=map.get(x.po);if(n){x.id=x.id.replace('D'+x.po+'-','D'+n+'-');x.po=n}});
-  db.poNoV=1;return db;
+  db.poNoV=1;if(!db.tripV2){db.trip={};db.parts.filter(p=>p.sup==='S09').forEach(p=>db.trip[p.id]=64);db.tripV2=1}if(!db.capV1){db.dayCap=db.dayCap||{};db.parts.filter(p=>p.sup==='S09').forEach(p=>db.dayCap[p.id]=200);db.capV1=1}return db;
 }
 /* Forecast รายเดือนแยกตามรุ่น (คัน): สถานะต่อเดือน และ รุ่น|จำนวนตามลำดับเดือน */
 const FCSTAT=['Actual','Plan','Forecast'];
@@ -3006,9 +3006,9 @@ function mfSync(){document.querySelectorAll('.mfall').forEach(a=>{const o=[...a.
 const fcModels=()=>{if(seeAll()&&!scope())return DB.models;const used=new Set(myParts().flatMap(p=>Object.keys(p.use)));return DB.models.filter(m=>used.has(m.id))};
 const mSt=()=>DB.fcm.st;
 const allMonths=()=>Object.keys(mSt()).sort();
-function mtRange(){const A=allMonths(),a=A.includes(F.mf)?F.mf:A[0],b=A.includes(F.mto)?F.mto:A[A.length-1];return a<=b?[a,b]:[b,a]}
+function mtRange(){const A=allMonths(),ss=mstSel(),a=A.includes(F.mf)?F.mf:(ss?A.find(k=>ss.includes(mSt()[k])):null)||A[0],b=A.includes(F.mto)?F.mto:A[A.length-1];return a<=b?[a,b]:[b,a]}
 const rangeMonths=()=>{const[a,b]=mtRange();return allMonths().filter(k=>k>=a&&k<=b)};
-const mstSel=()=>Array.isArray(F.mst)&&F.mst.length&&F.mst.length<FCSTAT.length?F.mst:null;
+const mstSel=()=>F.mst===undefined?['Plan','Forecast']:Array.isArray(F.mst)&&F.mst.length&&F.mst.length<FCSTAT.length?F.mst:null;
 const mtCols=()=>rangeMonths().filter(k=>!mstSel()||mstSel().includes(mSt()[k]));
 const mtVal=(t,m,k)=>DB[MQ[t].key].q[m]?.[k]??'';
 const fcShow=v=>typeof v==='number'?N(v):E(v);
@@ -3046,8 +3046,8 @@ function monthCard(){
 }
 /* วาดหน้าใหม่โดยคงตำแหน่งเลื่อนของตาราง */
 function mtKeep(fn){const e=$('mscroll'),x=e?.scrollLeft||0,t=e?.scrollTop||0,y=scrollY;fn();render();const n=$('mscroll');if(n){n.scrollLeft=x;n.scrollTop=t}scrollTo(0,y)}
-function msToggle(v,el){const cur=new Set(mstSel()||FCSTAT);if(el.checked)cur.add(v);else cur.delete(v);mtKeep(()=>{F.mst=cur.size&&cur.size<FCSTAT.length?FCSTAT.filter(x=>cur.has(x)):undefined;F.sopen=true});$('ms-'+v)?.focus()}
-function msAll(){mtKeep(()=>{F.mst=undefined;F.sopen=true});$('ms-all')?.focus()}
+function msToggle(v,el){const cur=new Set(mstSel()||FCSTAT);if(el.checked)cur.add(v);else cur.delete(v);mtKeep(()=>{F.mst=cur.size&&cur.size<FCSTAT.length?FCSTAT.filter(x=>cur.has(x)):'all';F.sopen=true});$('ms-'+v)?.focus()}
+function msAll(){mtKeep(()=>{F.mst='all';F.sopen=true});$('ms-all')?.focus()}
 function mtSet(key,v){mtKeep(()=>{F[key]=v;if(key==='mf'&&F.mto&&F.mto<v)F.mto=v;if(key==='mto'&&F.mf&&F.mf>v)F.mf=v})}
 const mtAll=()=>mtKeep(()=>{F.mf=F.mto=''});
 function mtStatus(k,v){if(!admin()||!FCSTAT.includes(v))return;mtKeep(()=>{mSt()[k]=v;log('แก้สถานะเดือน '+k+' เป็น '+v);save()});toast('บันทึกสถานะแล้ว')}
@@ -4106,8 +4106,9 @@ function editSchedPo(id){const x=own(id);if(!x||isViewer()||isLogi())return;cons
 function editSched(id){const x=own(id);if(!x||!admin())return;form('แก้ไขแผนส่ง '+PART(x.part).no,[['date','วันที่',x.date,'date'],['time','เวลา',x.time,'time'],['qty','จำนวน',x.qty,'number']],v=>{if(!v.date||!v.time||+v.qty<done(x)){toast('ข้อมูลไม่ถูกต้อง');return false}Object.assign(x,{date:v.date,time:v.time,qty:+v.qty,confirm:null});commit('แก้แผนส่ง รอผู้จัดหายืนยันใหม่')})}
 /* สร้างแผนจัดส่งจากแผนผลิต: ความต้องการ = แผนผลิต x BOM, ตัดยอดจากใบสั่งซื้อค้างส่งของรุ่นเดียวกัน เก่าก่อน (ยังไม่หักสต็อค) */
 const prevW=d=>{do d=addD(d,-1);while(!isWork(d));return d};
-function buildPlan(from,to,lead,replace){
-  const drop=new Set(replace?DB.sched.filter(x=>x.prod&&x.prod>=from&&x.prod<=to&&!x.confirm&&!x.deliv.length).map(x=>x.id):[]);
+const tripQ=p=>+((DB.trip||{})[p.id])||0,capQ=p=>+((DB.dayCap||{})[p.id])||0,nextWk=d=>{do d=addD(d,1);while(!isWork(d));return d};
+function buildPlan(from,to,lead,replace,mods){
+  const drop=new Set(replace?DB.sched.filter(x=>x.prod&&x.prod>=from&&x.prod<=to&&!x.confirm&&!x.deliv.length&&(!mods||mods.has(poOf(x.po)?.model))).map(x=>x.id):[]);
   const keep=DB.sched.filter(x=>!drop.has(x.id)),used={},have=new Map(),add=[],miss=[];
   keep.forEach(x=>used[x.po]=(used[x.po]||0)+left(x)+done(x));
   const bom=DB.parts.filter(hasUse),pos=[...DB.pos].sort((a,b)=>a.date.localeCompare(b.date)||a.no.localeCompare(b.no));
@@ -4117,6 +4118,7 @@ function buildPlan(from,to,lead,replace){
     bom.forEach(p=>{
       const ids=sibs(p);
       Object.entries(p.use).forEach(([m,q])=>{
+        if(mods&&!mods.has(m))return;
         let need=(DB.plan[prod]?.[m]||0)*q;if(!need)return;
         keep.forEach(x=>{if(!need||!ids.has(x.part)||(x.prod?x.prod!==prod:x.date!==date)||poOf(x.po)?.model!==m)return;const k=x.id,r=have.has(k)?have.get(k):x.qty,u=Math.min(r,need);have.set(k,r-u);need-=u});
         for(const o of pos){
@@ -4129,16 +4131,38 @@ function buildPlan(from,to,lead,replace){
       });
     });
   });
-  return{add,miss,drop};
+  const byP={},out=[];add.forEach(x=>(byP[x.part]=byP[x.part]||[]).push(x));
+  Object.entries(byP).forEach(([pid,L])=>{
+    const p=PART(pid),C=capQ(p),T=tripQ(p);let R=L;
+    if(C>0){R=[];const uk={};keep.filter(x=>x.part===pid).forEach(x=>uk[x.date]=(uk[x.date]||0)+x.qty);
+      const q={};L.forEach(x=>(q[x.date]=q[x.date]||[]).push(x));const ds=Object.keys(q).sort(),last=ds[ds.length-1];let carry=[],d=ds[0],g=0;
+      while((d<=last||carry.length)&&g++<800){const lines=[...carry,...(q[d]||[])];carry=[];let room=Math.max(0,C-(uk[d]||0));
+        lines.forEach(x=>{const t=Math.min(x.qty,room);if(t>0){R.push({...x,qty:t,date:d});room-=t}if(x.qty-t>0)carry.push({...x,qty:x.qty-t})});d=nextWk(d)}}
+    if(T>0){const cnt={};R=R.slice().sort((a,b)=>a.date.localeCompare(b.date)).flatMap(x=>{const k=x.date+'|'+(poOf(x.po)?.model||'');let c=cnt[k]||0,n=x.qty;const o=[];while(n>0){const t=Math.min(n,T-c%T);o.push({...x,qty:t});c+=t;n-=t}cnt[k]=c;return o})}
+    out.push(...R)});
+  return{add:out,miss,drop};
 }
 function genBox(){
   if(!admin())return;
   const d=$('dlg'),n=alertDays();
-  d.innerHTML=`<h2>สร้างแผนจัดส่งจากแผนผลิต</h2><p class="sub">จำนวนส่ง = แผนผลิต × BOM ตัดจากใบสั่งซื้อค้างส่งของรุ่นเดียวกัน โดยใช้ใบสั่งซื้อเก่าก่อน ยังไม่หักสต็อคคงเหลือ</p><div class="f"><label>วันผลิตตั้งแต่<input type="date" id="gf" min="${DB.today<START?START:DB.today}" max="${END}" value="${DB.today<START?START:DB.today}"></label><label>ถึงวันผลิต<input type="date" id="gt" min="${START}" max="${END}" value="${n[n.length-1]>END?END:n[n.length-1]}"></label><label>วันที่ส่ง<select id="gl"><option value="0">วันเดียวกับวันผลิต</option><option value="1">ก่อนวันผลิต 1 วันทำงาน</option></select></label></div><label><input type="checkbox" id="gr" checked> แทนที่แผนที่สร้างอัตโนมัติเดิมในช่วงนี้ (เฉพาะที่ยังไม่ยืนยันและยังไม่ส่ง)</label><div id="gp" style="margin-top:12px"></div><div class="row" style="margin-top:12px"><button type="button" class="p" id="gok">สร้างแผนจัดส่ง</button><button type="button" onclick="$('dlg').close()">ยกเลิก</button></div>`;
+  d.innerHTML=`<h2>สร้างแผนจัดส่งจากแผนผลิต</h2><p class="sub">จำนวนส่ง = แผนผลิต × BOM ตัดจากใบสั่งซื้อค้างส่งของรุ่นเดียวกัน โดยใช้ใบสั่งซื้อเก่าก่อน ยังไม่หักสต็อคคงเหลือ</p><div class="f"><label>วันผลิตตั้งแต่<input type="date" id="gf" min="${DB.today<START?START:DB.today}" max="${END}" value="${DB.today<START?START:DB.today}"></label><label>ถึงวันผลิต<input type="date" id="gt" min="${START}" max="${END}" value="${n[n.length-1]>END?END:n[n.length-1]}"></label><label>วันที่ส่ง<select id="gl"><option value="0">วันเดียวกับวันผลิต</option><option value="1">ก่อนวันผลิต 1 วันทำงาน</option></select></label></div><label><input type="checkbox" id="gr" checked> แทนที่แผนที่สร้างอัตโนมัติเดิมในช่วงนี้ (เฉพาะที่ยังไม่ยืนยันและยังไม่ส่ง)</label><div style="margin-top:10px"><b class="sub">เลือกรุ่นที่ต้องการสร้างแผน</b><div id="gm" style="margin-top:4px"></div></div><details style="margin-top:10px"><summary>ตั้งค่าการสร้างแผนต่อชิ้นส่วน (ชิ้น/เที่ยว · ส่งสูงสุด/วัน · Min สต็อค) <span class="sub" id="gtn"></span></summary><div class="pad" id="gt2"></div></details><div id="gp" style="margin-top:12px"></div><div class="row" style="margin-top:12px"><button type="button" class="p" id="gok">สร้างแผนจัดส่ง</button><button type="button" onclick="$('dlg').close()">ยกเลิก</button></div>`;
   let r;
+  const tripBox=()=>{DB.trip=DB.trip||{};DB.dayCap=DB.dayCap||{};const ks=[...new Set([...Object.keys(DB.trip),...Object.keys(DB.dayCap)])].filter(k=>PART(k)&&(DB.trip[k]>0||DB.dayCap[k]>0));$('gtn').textContent='· '+ks.length+' ชิ้นส่วน';
+    const ni=(k,f,v,w)=>`<input class="n" type="number" min="0" value="${v||''}" placeholder="-" style="width:${w||72}px" onchange="cfgSet('${k}','${f}',this.value)">`;
+    $('gt2').innerHTML='<p class="sub">ชิ้น/เที่ยว = แบ่งยอดส่งรายวันเป็นเที่ยวละไม่เกินค่านี้ เศษเป็นอีกเที่ยว · ส่งสูงสุด/วัน = ยอดส่งรวมต่อวันของชิ้นส่วนนี้ ส่วนเกินเลื่อนไปวันทำงานถัดไป · Min = สต็อคคงเหลือขั้นต่ำ (แจ้งเตือนเท่านั้น ไม่กระทบการสร้างแผน) · เว้นว่าง = ไม่จำกัด</p>'+(ks.length?table(['หมายเลขชิ้นส่วน/ชื่อชิ้นส่วน','ผู้จัดหา','>ชิ้น/เที่ยว','>ส่งสูงสุด/วัน','>Min สต็อค',''],ks.map(k=>{const p=PART(k);return `<tr>${pc(p)}${td(E(snm(SUP(p.sup))))}${td(ni(k,'trip',DB.trip[k]),'r')}${td(ni(k,'cap',DB.dayCap[k]),'r')}${td(ni(k,'min',p.min),'r')}${td(`<button class="sm" onclick="cfgSet('${k}','del',0)">ลบ</button>`)}</tr>`})):'')+`<div class="row" style="margin-top:8px"><select id="tpSel"><option value="">+ เลือกชิ้นส่วนที่จะตั้งค่า</option>${DB.parts.filter(p=>hasUse(p)&&!DB.trip[p.id]&&!DB.dayCap[p.id]).sort((a,b)=>a.no.localeCompare(b.no)).map(p=>`<option value="${E(p.id)}">${E(p.no)} · ${E(p.name)}</option>`).join('')}</select><input class="n" type="number" min="1" id="tpQ" placeholder="ชิ้น/เที่ยว" style="width:100px"><input class="n" type="number" min="1" id="tpC" placeholder="สูงสุด/วัน" style="width:100px"><button class="sm" onclick="cfgSet($('tpSel').value,'add',0)">เพิ่ม</button></div>`};
+  window.cfgSet=(k,f,v)=>{if(!k||!PART(k))return;DB.trip=DB.trip||{};DB.dayCap=DB.dayCap||{};const p=PART(k),n=Math.max(0,Math.floor(+v)||0);
+    if(f==='add'){const a=Math.floor(+$('tpQ').value)||0,b=Math.floor(+$('tpC').value)||0;if(!a&&!b){toast('กรอกชิ้น/เที่ยว หรือ ส่งสูงสุด/วัน อย่างน้อย 1 ค่า');return}if(a)DB.trip[k]=a;if(b)DB.dayCap[k]=b}
+    else if(f==='del'){delete DB.trip[k];delete DB.dayCap[k]}
+    else if(f==='min'){p.min=n}
+    else{const m=f==='trip'?DB.trip:DB.dayCap;if(n>0)m[k]=n;else delete m[k]}
+    log('ตั้งค่าการสร้างแผนส่ง '+p.no+' · '+f+' = '+(f==='add'?'เพิ่ม':n));save();tripBox();show()};
+  const gMods=()=>{const c=[...document.querySelectorAll('#gm .gmc')],on=c.filter(x=>x.checked).map(x=>x.value);return on.length===c.length?null:new Set(on)};
+  const mList=DB.models.filter(m=>Object.values(DB.plan).some(v=>v&&v[m.id]>0));
+  $('gm').innerHTML='<div class="row" style="flex-wrap:wrap;gap:6px 14px">'+mList.map(m=>`<label class="sub" style="white-space:nowrap"><input type="checkbox" class="gmc" value="${E(m.id)}" checked> ${E(m.name)} · ${E(m.variant||'')}</label>`).join('')+'<button type="button" class="sm" id="gmA">เลือกทั้งหมด</button><button type="button" class="sm" id="gmN">ล้าง</button></div>';
+  $('gm').onchange=()=>show();$('gmA').onclick=()=>{document.querySelectorAll('#gm .gmc').forEach(x=>x.checked=true);show()};$('gmN').onclick=()=>{document.querySelectorAll('#gm .gmc').forEach(x=>x.checked=false);show()};
   const show=()=>{
     const f=$('gf').value,t=$('gt').value,bad=!f||!t||f>t;
-    r=bad?{add:[],miss:[],drop:new Set()}:buildPlan(f,t,+$('gl').value,$('gr').checked);
+    r=bad?{add:[],miss:[],drop:new Set()}:buildPlan(f,t,+$('gl').value,$('gr').checked,gMods());
     const g={};r.add.forEach(x=>{const k=PART(x.part).sup,o=g[k]=g[k]||{n:0,q:0};o.n++;o.q+=x.qty});
     $('gp').innerHTML=(bad?'<div class="alert wa">กรุณาตรวจช่วงวันที่</div>':'')+table(['ผู้จัดหา','>จำนวนรายการ','>จำนวนส่ง (EA)'],Object.entries(g).map(([k,o])=>`<tr>${td(E(snm(SUP(k))))}${rn(o.n)}${rn(o.q)}</tr>`))+(r.miss.length?`<div class="alert wa" style="margin-top:10px">ใบสั่งซื้อค้างส่งไม่พอ ${N(r.miss.length)} รายการ รวม ${N(sum(r.miss,x=>x.qty))} EA (ส่วนนี้ไม่ถูกสร้าง)</div><details><summary>ดูรายการที่ใบสั่งซื้อไม่พอ</summary><div class="pad">${table(['วันผลิต','รุ่น','หมายเลขชิ้นส่วน/ชื่อชิ้นส่วน','ผู้จัดหา','>ขาด (EA)'],r.miss.slice(0,300).map(x=>`<tr>${td(TH(x.prod))}${td(E(findM(x.m).name))}${td(E(x.p.no))}${td(E(snm(SUP(x.p.sup))))}${rn(x.qty)}</tr>`))}</div></details>`:'');
     $('gok').disabled=!r.add.length&&!r.drop.size;
@@ -4149,7 +4173,7 @@ function genBox(){
     DB.sched=DB.sched.filter(x=>!r.drop.has(x.id));r.add.forEach((x,i)=>DB.sched.push({id:tag+'-'+i,...x}));
     d.close();commit(`สร้างแผนจัดส่งอัตโนมัติ ${r.add.length} รายการ`);
   };
-  show();d.showModal();
+  tripBox();show();d.showModal();
 }
 const genBtn=()=>(admin()?'<button class="p" onclick="genBox()">＋ สร้างแผนจัดส่งจากแผนผลิต</button>':'')+(canSched()?'<button class="p" onclick="batchSched()">＋ สร้างแผนจัดส่งเป็นชุด</button>':'');
 const noSched=()=>mySched().some(x=>left(x)>0)?'':`<div class="alert wa noprint">ยังไม่มีแผนจัดส่งที่รอส่ง รายการจะแสดงเมื่อมีแผนจัดส่ง${admin()?'':' <span>กรุณารอฝ่ายวางแผนออกแผนจัดส่ง</span>'}</div>`;
